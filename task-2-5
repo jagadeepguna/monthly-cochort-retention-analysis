@@ -1,0 +1,151 @@
+
+CREATE DATABASE Cohort_Analysis;
+
+USE Cohort_Analysis;
+
+CREATE TABLE Orders (
+    OrderID INT PRIMARY KEY,
+    CustomerID INT,
+    OrderDate DATE,
+    Amount DECIMAL(10,2)
+);
+
+INSERT INTO Orders VALUES
+(1, 101, '2025-01-05', 5000),
+(2, 102, '2025-01-10', 3000),
+(3, 103, '2025-01-15', 4000),
+(4, 101, '2025-02-05', 2000),
+(5, 102, '2025-02-12', 3000),
+(6, 104, '2025-02-15', 6000),
+(7, 101, '2025-03-10', 4000),
+(8, 103, '2025-03-15', 2500),
+(9, 104, '2025-03-20', 3000),
+(10, 105, '2025-03-25', 5000),
+(11, 102, '2025-04-05', 3500),
+(12, 104, '2025-04-10', 2500),
+(13, 105, '2025-04-15', 4000),
+(14, 101, '2025-04-20', 3000),
+(15, 103, '2025-05-05', 4500),
+(16, 105, '2025-05-10', 3000),
+(17, 104, '2025-05-15', 5000),
+(18, 106, '2025-05-20', 6000),
+(19, 101, '2025-06-05', 3500),
+(20, 105, '2025-06-10', 2500),
+(21, 106, '2025-06-15', 4000);
+
+SELECT * FROM Orders;
+
+SELECT
+    CustomerID,
+    MIN(OrderDate) AS FirstPurchaseDate,
+    DATE_FORMAT(
+        MIN(OrderDate), '%Y-%m'
+    ) AS CohortMonth
+FROM Orders
+GROUP BY CustomerID;
+
+WITH FirstPurchase AS (
+    SELECT
+        CustomerID,
+        MIN(OrderDate) AS FirstPurchaseDate
+    FROM Orders
+    GROUP BY CustomerID
+),
+
+CustomerActivity AS (
+    SELECT DISTINCT
+        o.CustomerID,
+        DATE_FORMAT(
+            f.FirstPurchaseDate, '%Y-%m'
+        ) AS CohortMonth,
+
+        TIMESTAMPDIFF(
+            MONTH,
+            f.FirstPurchaseDate,
+            o.OrderDate
+        ) AS MonthNumber
+
+    FROM Orders o
+    JOIN FirstPurchase f
+        ON o.CustomerID = f.CustomerID
+),
+
+CohortSize AS (
+    SELECT
+        CohortMonth,
+        COUNT(*) AS TotalCustomers
+    FROM (
+        SELECT
+            CustomerID,
+            DATE_FORMAT(
+                FirstPurchaseDate, '%Y-%m'
+            ) AS CohortMonth
+        FROM FirstPurchase
+    ) AS FirstCustomers
+    GROUP BY CohortMonth
+),
+
+RetentionCounts AS (
+    SELECT
+        CohortMonth,
+        MonthNumber,
+        COUNT(DISTINCT CustomerID) AS ActiveCustomers
+    FROM CustomerActivity
+    GROUP BY CohortMonth, MonthNumber
+)
+
+SELECT
+    c.CohortMonth,
+    c.TotalCustomers,
+
+    ROUND(
+        MAX(CASE WHEN r.MonthNumber = 0
+            THEN r.ActiveCustomers END)
+        * 100.0 / c.TotalCustomers, 2
+    ) AS Month_0,
+
+    ROUND(
+        COALESCE(MAX(CASE WHEN r.MonthNumber = 1
+            THEN r.ActiveCustomers END), 0)
+        * 100.0 / c.TotalCustomers, 2
+    ) AS Month_1,
+
+    ROUND(
+        COALESCE(MAX(CASE WHEN r.MonthNumber = 2
+            THEN r.ActiveCustomers END), 0)
+        * 100.0 / c.TotalCustomers, 2
+    ) AS Month_2,
+
+    ROUND(
+        COALESCE(MAX(CASE WHEN r.MonthNumber = 3
+            THEN r.ActiveCustomers END), 0)
+        * 100.0 / c.TotalCustomers, 2
+    ) AS Month_3,
+
+    ROUND(
+        COALESCE(MAX(CASE WHEN r.MonthNumber = 4
+            THEN r.ActiveCustomers END), 0)
+        * 100.0 / c.TotalCustomers, 2
+    ) AS Month_4,
+
+    ROUND(
+        COALESCE(MAX(CASE WHEN r.MonthNumber = 5
+            THEN r.ActiveCustomers END), 0)
+        * 100.0 / c.TotalCustomers, 2
+    ) AS Month_5
+
+FROM CohortSize c
+
+LEFT JOIN RetentionCounts r
+    ON c.CohortMonth = r.CohortMonth
+
+GROUP BY
+    c.CohortMonth,
+    c.TotalCustomers
+
+ORDER BY c.CohortMonth;
+Cohort	Customers	Month 0	Month 1	Month 2	Month 3	Month 4	Month 5
+2025-01	3	100%	66.67%	66.67%	66.67%	33.33%	33.33%
+2025-02	1	100%	100%	100%	100%	100%	0%
+2025-03	1	100%	100%	100%	100%	0%	0%
+2025-05	1	100%	100%	0%	0%	0%	0%
